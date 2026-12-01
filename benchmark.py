@@ -326,6 +326,49 @@ def plot_issue():
     plt.close(fig)
 
 
+def plot_iterations():
+    """Issue #6379, secant: the step size passes SciPy's test, the residual never does."""
+    f = lambda x: x**4 - x**2 + 1
+    seen = []
+
+    def traced(x):
+        seen.append(x)
+        return f(x)
+
+    x_sp, _ = newton(traced, 0.001, full_output=True, disp=False)
+    # SciPy evaluates x0 and x1, then swaps them because |f(x1)| < |f(x0)|, so
+    # the first step is measured from x0. Its last iterate is returned unevaluated.
+    xs = np.array([seen[0], *seen[2:], x_sp], dtype=float)
+    k = np.arange(1, len(xs))
+    panels = [("Step size |x_k - x_(k-1)|", np.abs(np.diff(xs)), 1.48e-8, "SciPy step tolerance 1.48e-8"),
+              ("Residual |f(x_k)|", np.abs(f(xs[1:])), 1e-6, "our residual tolerance 1e-6")]
+    fig, axes = plt.subplots(1, 2, figsize=(13, 4.4), sharey=True, facecolor=SURFACE)
+    for ax, (title, y, tol, label) in zip(axes, panels):
+        _style(ax)
+        ax.grid(axis="x", visible=False)
+        ax.grid(axis="y", color=GRID, linewidth=0.8)
+        ax.axhline(tol, color=INK2, linewidth=1.5, linestyle="--")
+        ax.text(0.8, tol * 3, label, fontsize=13, color=INK2)
+        ax.plot(k, y, "-o", color=C_SCIPY, linewidth=2, markersize=9,
+                markeredgecolor=SURFACE, markeredgewidth=2)
+        ax.plot(k[-1:], y[-1:], "o", markersize=13, color=C_FALSE,
+                markeredgecolor=SURFACE, markeredgewidth=2, zorder=5)
+        ax.annotate(f"{y[-1]:.1e}" if y[-1] < 1e-3 else f"{y[-1]:.1f}", (k[-1], y[-1]),
+                    xytext=(12, 10), textcoords="offset points", ha="left",
+                    fontsize=14, color=INK)
+        ax.set_yscale("log")
+        ax.set_ylim(1e-10, 1e13)
+        ax.set_xlim(0.75, 3.6)
+        ax.set_xticks(k)
+        ax.tick_params(labelsize=13)
+        ax.set_xlabel("Secant iteration k", color=INK2, fontsize=14)
+        ax.set_title(title, loc="left", fontsize=16, color=INK)
+    fig.tight_layout(w_pad=3)
+    fig.savefig(FIG_DIR / "iterations_6379.png", dpi=160, facecolor=SURFACE)
+    plt.close(fig)
+    return xs
+
+
 def print_table(summary):
     hdr = (f"{'mode':7} {'problem':24} {'SciPy valid':>11} {'SciPy FALSE':>11} "
            f"{'ours valid':>10} {'ours FALSE':>10} {'nfev SciPy':>10} {'nfev ours':>9}")
@@ -348,6 +391,7 @@ def main():
     plot_totals(summary)
     plot_cost(summary)
     plot_issue()
+    plot_iterations()
     print(f"\nWrote {RES_DIR/'benchmark_results.csv'}, {RES_DIR/'summary.csv'} and figures/*.png")
 
 
